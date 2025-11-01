@@ -46,7 +46,7 @@ function enableDebugMode() {
     setInterval(function() {
         console.log('当前训练状态:', isTraining);
         console.log('已处理回合数:', episodeData.length);
-        console.log('图表数据点数:', learningChart ? learningChart.data.datasets[0].data.length : 0);
+        console.log('图表数据点数:', learningChart ? (learningChart.data[0] ? learningChart.data[0].x.length : 0) : 0);
     }, 15000);
     
     // 添加错误恢复机制
@@ -141,122 +141,134 @@ function initializeSocket() {
     socket.emit('test_connection');
 }
 
-// 初始化图表
+// 初始化图表（使用Plotly.js）
 function initializeChart() {
-    const canvas = document.getElementById('learningChart');
-    if (!canvas) {
-        console.error('找不到图表canvas元素');
+    const chartDiv = document.getElementById('learningChart');
+    if (!chartDiv) {
+        console.error('找不到图表容器');
         return;
     }
     
-    const ctx = canvas.getContext('2d');
+    console.log('初始化Plotly.js交互式图表');
     
-    console.log('初始化Chart.js，使用linear scale支持{x,y}格式');
-    
-    learningChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            datasets: [{
-                label: '累计奖励（原始）',
-                data: [],
-                borderColor: '#3498db',
-                backgroundColor: 'rgba(52, 152, 219, 0.1)',
-                tension: 0.1,
-                fill: false,
-                pointRadius: 0,
-                pointHoverRadius: 4,
-                pointBackgroundColor: '#3498db',
-                pointBorderColor: '#3498db',
-                borderWidth: 1.5
-            }, {
-                label: '移动平均（窗口=10）',
-                data: [],
-                borderColor: '#e74c3c',
-                backgroundColor: 'rgba(231, 76, 60, 0.1)',
-                tension: 0.4,
-                fill: false,
-                pointRadius: 0,
-                pointHoverRadius: 0,
-                borderWidth: 2
-            }]
+    // Plotly图表布局配置
+    const layout = {
+        title: {
+            text: '学习曲线',
+            font: { 
+                size: 16,
+                color: '#2c3e50'
+            },
+            x: 0.5,
+            xanchor: 'center'
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: {
-                duration: 0
+        xaxis: {
+            title: {
+                text: '回合数（Episode）',
+                font: { size: 12, weight: 'bold' }
             },
-            interaction: {
-                intersect: false,
-                mode: 'index'
+            range: [0, 1000],
+            showgrid: true,
+            gridcolor: 'rgba(0, 0, 0, 0.05)',
+            zeroline: false
+        },
+        yaxis: {
+            title: {
+                text: '累计奖励（Total Reward）',
+                font: { size: 12, weight: 'bold' }
             },
-            scales: {
-                x: {
-                    type: 'linear',
-                    position: 'bottom',
-                    title: {
-                        display: true,
-                        text: '回合数（Episode）',
-                        font: {
-                            size: 12,
-                            weight: 'bold'
-                        }
-                    },
-                    min: 0,
-                    grid: {
-                        display: true,
-                        color: 'rgba(0, 0, 0, 0.05)'
-                    },
-                    ticks: {
-                        stepSize: 100
-                    }
-                },
-                y: {
-                    type: 'linear',
-                    title: {
-                        display: true,
-                        text: '累计奖励（Total Reward）',
-                        font: {
-                            size: 12,
-                            weight: 'bold'
-                        }
-                    },
-                    min: -120,
-                    max: 10,
-                    grid: {
-                        display: true,
-                        color: 'rgba(0, 0, 0, 0.05)'
-                    },
-                    ticks: {
-                        stepSize: 20
-                    }
-                }
-            },
-            plugins: {
-                legend: {
-                    display: true,
-                    position: 'top'
-                },
-                tooltip: {
-                    enabled: true,
-                    mode: 'index',
-                    intersect: false,
-                    callbacks: {
-                        label: function(context) {
-                            let label = context.dataset.label || '';
-                            if (label) {
-                                label += ': ';
-                            }
-                            label += context.parsed.y.toFixed(2);
-                            return label;
-                        }
-                    }
-                }
-            }
+            range: [-120, 10],
+            showgrid: true,
+            gridcolor: 'rgba(0, 0, 0, 0.05)',
+            zeroline: false
+        },
+        hovermode: 'closest',
+        showlegend: true,
+        legend: {
+            x: 0,
+            y: 1,
+            traceorder: 'normal',
+            font: { size: 11 }
+        },
+        // Plotly内置的交互配置
+        dragmode: 'zoom',  // 默认模式：拖拽缩放
+        selectdirection: 'diagonal',  // 选择方向
+        plot_bgcolor: 'white',
+        paper_bgcolor: 'white',
+        margin: {
+            l: 60,
+            r: 30,
+            t: 60,
+            b: 60
         }
-    });
+    };
     
-    console.log('图表初始化完成');
+    // Plotly图表配置（工具栏和控制选项）
+    const config = {
+        displayModeBar: true,  // 显示工具栏
+        displaylogo: false,    // 隐藏Plotly logo
+        modeBarButtonsToRemove: ['lasso2d', 'select2d'],  // 移除不常用的按钮
+        responsive: true,      // 响应式布局
+        toImageButtonOptions: {
+            format: 'png',
+            filename: 'learning_curve',
+            height: 600,
+            width: 1200,
+            scale: 2
+        },
+        // 可用的工具栏按钮：
+        // zoom, pan, select, lassoSelect, zoomIn, zoomOut, autoScale, resetScale
+    };
+    
+    // 初始化数据（两条线：原始数据和移动平均）
+    const data = [
+        {
+            x: [],
+            y: [],
+            type: 'scatter',
+            mode: 'lines',
+            name: '累计奖励（原始）',
+            line: {
+                color: '#3498db',
+                width: 1.5,
+                shape: 'linear'
+            },
+            hovertemplate: '<b>%{fullData.name}</b><br>' +
+                         '回合: %{x}<br>' +
+                         '奖励: %{y:.2f}<extra></extra>',
+            showlegend: true
+        },
+        {
+            x: [],
+            y: [],
+            type: 'scatter',
+            mode: 'lines',
+            name: '移动平均（窗口=10）',
+            line: {
+                color: '#e74c3c',
+                width: 2,
+                shape: 'spline'
+            },
+            hovertemplate: '<b>%{fullData.name}</b><br>' +
+                         '回合: %{x}<br>' +
+                         '平均奖励: %{y:.2f}<extra></extra>',
+            showlegend: true
+        }
+    ];
+    
+    // 创建Plotly图表
+    Plotly.newPlot('learningChart', data, layout, config);
+    
+    // 保存图表引用（Plotly返回的是div元素，不是图表对象）
+    learningChart = {
+        element: chartDiv,
+        data: data,
+        layout: layout,
+        config: config
+    };
+    
+    console.log('Plotly交互式图表初始化完成');
+    console.log('交互功能：滚轮缩放、拖拽平移、双击重置、工具栏控制');
 }
 
 // 初始化网格
@@ -450,66 +462,64 @@ function handleEpisodeUpdate(data) {
                            data.statistics.success_rate * 100 : 0;
         if (successRateEl) successRateEl.textContent = successRate.toFixed(1) + '%';
         
-        // 更新图表（完整学习曲线）
+        // 更新图表（使用Plotly.js）
         console.log('开始更新图表，learningChart存在:', !!learningChart, 'episode:', episode);
         
-        if (learningChart && episode > 0) {
+        if (learningChart && learningChart.data && episode > 0) {
             try {
-                // 添加原始数据点（使用{x, y}格式，已配置linear scale）
-                const newDataPoint = {
-                    x: episode,
-                    y: reward
-                };
-                
-                console.log('添加数据点:', newDataPoint);
-                learningChart.data.datasets[0].data.push(newDataPoint);
+                // Plotly.js使用数组格式存储数据
+                // 添加原始数据点
+                learningChart.data[0].x.push(episode);
+                learningChart.data[0].y.push(reward);
                 
                 // 计算移动平均（窗口大小=10）
                 const windowSize = 10;
                 let movingAverage = reward;
                 
-                if (learningChart.data.datasets[0].data.length >= windowSize) {
-                    const recentData = learningChart.data.datasets[0].data.slice(-windowSize);
-                    const sum = recentData.reduce((acc, point) => acc + (point.y || 0), 0);
-                    movingAverage = sum / recentData.length;
-                } else if (learningChart.data.datasets[0].data.length > 1) {
-                    const sum = learningChart.data.datasets[0].data.reduce((acc, point) => acc + (point.y || 0), 0);
-                    movingAverage = sum / learningChart.data.datasets[0].data.length;
+                if (learningChart.data[0].y.length >= windowSize) {
+                    // 获取最近windowSize个数据点
+                    const recentRewards = learningChart.data[0].y.slice(-windowSize);
+                    const sum = recentRewards.reduce((acc, val) => acc + val, 0);
+                    movingAverage = sum / recentRewards.length;
+                } else if (learningChart.data[0].y.length > 1) {
+                    // 如果数据点少于窗口大小，使用所有数据的平均
+                    const sum = learningChart.data[0].y.reduce((acc, val) => acc + val, 0);
+                    movingAverage = sum / learningChart.data[0].y.length;
                 }
                 
                 // 添加移动平均数据点
-                learningChart.data.datasets[1].data.push({
-                    x: episode,
-                    y: movingAverage
-                });
+                learningChart.data[1].x.push(episode);
+                learningChart.data[1].y.push(movingAverage);
                 
-                // 动态调整Y轴范围（但保持在合理区间内）
-                const allRewards = learningChart.data.datasets[0].data.map(p => p.y || 0);
-                if (allRewards.length > 0) {
-                    const minReward = Math.min(...allRewards);
-                    const maxReward = Math.max(...allRewards);
-                    const padding = 20;
-                    
-                    learningChart.options.scales.y.min = Math.max(-120, minReward - padding);
-                    learningChart.options.scales.y.max = Math.min(10, Math.max(maxReward + padding, -20));
+                // 限制显示的数据点数量（保持性能）
+                const maxPoints = 2000;
+                if (learningChart.data[0].x.length > maxPoints) {
+                    const removeCount = learningChart.data[0].x.length - maxPoints;
+                    learningChart.data[0].x = learningChart.data[0].x.slice(removeCount);
+                    learningChart.data[0].y = learningChart.data[0].y.slice(removeCount);
+                    learningChart.data[1].x = learningChart.data[1].x.slice(removeCount);
+                    learningChart.data[1].y = learningChart.data[1].y.slice(removeCount);
                 }
                 
-                // 限制显示的数据点数量
-                const maxPoints = 1000;
-                if (learningChart.data.datasets[0].data.length > maxPoints) {
-                    const removeCount = learningChart.data.datasets[0].data.length - maxPoints;
-                    learningChart.data.datasets[0].data = learningChart.data.datasets[0].data.slice(removeCount);
-                    learningChart.data.datasets[1].data = learningChart.data.datasets[1].data.slice(removeCount);
+                // 使用Plotly.extendTraces高效更新图表（只添加新点，不重绘全部）
+                // extendTraces会自动更新DOM中的数据，保持同步
+                Plotly.extendTraces('learningChart', {
+                    x: [[episode], [episode]],
+                    y: [[reward], [movingAverage]]
+                }, [0, 1]);  // 更新两个trace（原始数据和移动平均）
+                
+                // 更新本地数据引用（从DOM中读取最新数据，保持同步）
+                const chartDiv = document.getElementById('learningChart');
+                if (chartDiv && chartDiv.data) {
+                    learningChart.data = chartDiv.data;
                 }
                 
                 // 每10个回合输出一次调试信息
                 if (episode % 10 === 0) {
-                    console.log(`图表更新: 回合 ${episode}, 奖励 ${reward.toFixed(2)}, 数据点数量 ${learningChart.data.datasets[0].data.length}`);
+                    console.log(`图表更新: 回合 ${episode}, 奖励 ${reward.toFixed(2)}, 数据点数量 ${learningChart.data[0].x.length}`);
                 }
                 
-                // 强制更新图表
-                learningChart.update('none');
-                console.log('图表已更新，当前数据点数:', learningChart.data.datasets[0].data.length);
+                console.log('Plotly图表已更新，当前数据点数:', learningChart.data[0].x.length);
                 
             } catch (error) {
                 console.error('更新图表时出错:', error);
@@ -556,10 +566,10 @@ function handleTrainingComplete(data) {
     console.log('训练完成，显示所有训练数据...');
     displayAllTrainingData();
     
-    // 确保图表显示完整的学习曲线
+    // 确保图表显示完整的学习曲线（Plotly会自动显示所有数据）
     if (learningChart && episodeData.length > 0) {
-        console.log(`更新学习曲线，共 ${episodeData.length} 个数据点`);
-        learningChart.update('none');
+        console.log(`训练完成，共 ${episodeData.length} 个数据点`);
+        // Plotly图表已经包含了所有数据，无需额外更新
     }
     
     // 检查resultsSection元素是否存在
@@ -655,21 +665,32 @@ function updateButtons(training) {
     if (resetBtn) resetBtn.disabled = false;
 }
 
-// 清空图表
+// 清空图表（Plotly.js版本）
 function clearChart() {
-    if (!learningChart) {
+    if (!learningChart || !learningChart.data) {
         console.warn('无法清空图表：图表未初始化');
         return;
     }
     
-    learningChart.data.datasets[0].data = [];
-    learningChart.data.datasets[1].data = [];
+    // 清空Plotly图表数据
+    learningChart.data[0].x = [];
+    learningChart.data[0].y = [];
+    learningChart.data[1].x = [];
+    learningChart.data[1].y = [];
     
-    learningChart.options.scales.y.min = -120;
-    learningChart.options.scales.y.max = 10;
+    // 重置轴范围
+    const update = {
+        x: [[], []],
+        y: [[], []]
+    };
     
-    learningChart.update();
-    console.log('图表已清空');
+    const layout = {
+        'xaxis.range': [0, 1000],
+        'yaxis.range': [-120, 10]
+    };
+    
+    Plotly.update('learningChart', update, layout);
+    console.log('Plotly图表已清空');
 }
 
 // 清空网格

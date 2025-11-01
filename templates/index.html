@@ -6,7 +6,7 @@
     <title>悬崖行走实验 - Q-learning vs SARSA</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
 </head>
 <body>
     <div class="container">
@@ -121,7 +121,7 @@
 
                     <div class="chart-container">
                         <h4>学习曲线</h4>
-                        <canvas id="learningChart"></canvas>
+                        <div id="learningChart" style="height: 400px; width: 100%;"></div>
                     </div>
                 </div>
             </div>
