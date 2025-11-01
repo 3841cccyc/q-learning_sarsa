@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>悬崖行走实验 - Q-learning vs SARSA</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- 顶部标题 -->
+        <header class="header">
+            <h1>悬崖行走实验 - Q-learning vs SARSA 对比分析</h1>
+            <div class="status-indicator" id="statusIndicator">
+                <span class="status-dot"></span>
+                <span id="statusText">就绪</span>
+            </div>
+        </header>
+
+        <!-- 主内容区域 -->
+        <div class="main-content">
+            <!-- 左侧控制面板 -->
+            <div class="control-panel">
+                <div class="panel-section">
+                    <h3>算法选择</h3>
+                    <div class="algorithm-selector">
+                        <label class="radio-option">
+                            <input type="radio" name="algorithm" value="qlearning" checked>
+                            <span class="radio-label">Q-learning</span>
+                        </label>
+                        <label class="radio-option">
+                            <input type="radio" name="algorithm" value="sarsa">
+                            <span class="radio-label">SARSA</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <h3>参数设置</h3>
+                    <div class="parameter-controls">
+                        <div class="control-group">
+                            <label for="learningRate">学习率 (α):</label>
+                            <input type="number" id="learningRate" min="0.01" max="1.0" step="0.01" value="0.1">
+                        </div>
+                        <div class="control-group">
+                            <label for="discountFactor">折扣因子 (γ):</label>
+                            <input type="number" id="discountFactor" min="0.1" max="0.99" step="0.01" value="0.9">
+                        </div>
+                        <div class="control-group">
+                            <label for="epsilon">探索率 (ε):</label>
+                            <input type="number" id="epsilon" min="0.01" max="0.5" step="0.01" value="0.1">
+                        </div>
+                        <div class="control-group">
+                            <label for="episodes">训练回合数:</label>
+                            <input type="number" id="episodes" min="100" max="5000" step="100" value="1000">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <h3>训练控制</h3>
+                    <div class="control-buttons">
+                        <button id="startBtn" class="btn btn-primary">开始实验</button>
+                        <button id="pauseBtn" class="btn btn-secondary" disabled>暂停</button>
+                        <button id="resetBtn" class="btn btn-danger">重置</button>
+                        <button id="compareBtn" class="btn btn-info">算法对比</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧主显示区域 -->
+            <div class="display-area">
+                <!-- 网格世界可视化 -->
+                <div class="grid-section">
+                    <h3>网格世界 (4×12)</h3>
+                    <div class="grid-container">
+                        <div id="gridWorld" class="grid-world"></div>
+                        <div class="grid-legend">
+                            <div class="legend-item">
+                                <span class="legend-color start"></span>
+                                <span>起点 (S)</span>
+                            </div>
+                            <div class="legend-item">
+                                <span class="legend-color goal"></span>
+                                <span>终点 (G)</span>
+                            </div>
+                            <div class="legend-item">
+                                <span class="legend-color cliff"></span>
+                                <span>悬崖</span>
+                            </div>
+                            <div class="legend-item">
+                                <span class="legend-color agent"></span>
+                                <span>智能体</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 实时数据展示 -->
+                <div class="data-section">
+                    <div class="metrics-grid">
+                        <div class="metric-card">
+                            <div class="metric-label">当前回合</div>
+                            <div class="metric-value" id="currentEpisode">0</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">累计奖励</div>
+                            <div class="metric-value" id="totalReward">0</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">当前步数</div>
+                            <div class="metric-value" id="currentSteps">0</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">成功率</div>
+                            <div class="metric-value" id="successRate">0%</div>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <h4>学习曲线</h4>
+                        <canvas id="learningChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结果分析区域 -->
+        <div class="results-section" id="resultsSection" style="display: none;">
+            <h3>实验结果分析</h3>
+            <div class="results-grid">
+                <div class="result-card">
+                    <h4>Q-learning 结果</h4>
+                    <div id="qlearningResults"></div>
+                </div>
+                <div class="result-card">
+                    <h4>SARSA 结果</h4>
+                    <div id="sarsaResults"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 数据表格 -->
+        <div class="table-section">
+            <h3>训练数据记录</h3>
+            <div class="table-container">
+                <table id="dataTable">
+                    <thead>
+                        <tr>
+                            <th>回合</th>
+                            <th>算法</th>
+                            <th>总奖励</th>
+                            <th>步数</th>
+                            <th>成功</th>
+                            <th>时间</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dataTableBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 历史记录功能已删除 -->
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
